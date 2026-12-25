@@ -14,6 +14,16 @@ from pre_commit.store import Store
 Z40 = '0' * 40
 
 
+def _is_zero_oid(oid: str) -> bool:
+    """Whether an object ID is the zero OID, regardless of hash length.
+
+    SHA-1 repos use a 40-character zero OID (`Z40`); SHA-256 repos use a
+    64-character zero OID.  Detect by content rather than a hard-coded length
+    so pre-push deletion/new-branch detection works for both object formats.
+    """
+    return bool(oid) and all(c == '0' for c in oid)
+
+
 def _run_legacy(
         hook_type: str,
         hook_dir: str | None,
@@ -128,9 +138,9 @@ def _pre_push_ns(
     for line in stdin.decode().splitlines():
         parts = line.rsplit(maxsplit=3)
         local_branch, local_sha, remote_branch, remote_sha = parts
-        if local_sha == Z40:
+        if _is_zero_oid(local_sha):
             continue
-        elif remote_sha != Z40 and _rev_exists(remote_sha):
+        elif not _is_zero_oid(remote_sha) and _rev_exists(remote_sha):
             return _ns(
                 'pre-push', color,
                 from_ref=remote_sha, to_ref=local_sha,
