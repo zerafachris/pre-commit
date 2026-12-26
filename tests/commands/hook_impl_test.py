@@ -266,6 +266,22 @@ def push_example(tempdir_factory):
     return (src, src_head, clone, clone_head)
 
 
+@pytest.fixture
+def push_example_sha256(tempdir_factory):
+    src = tempdir_factory.get()
+    cmd_output(
+        'git', '-c', 'init.defaultBranch=master', 'init', '--object-format=sha256', src,
+    )
+    git_commit(cwd=src)
+    src_head = git.head_rev(src)
+
+    clone = tempdir_factory.get()
+    cmd_output('git', 'clone', src, clone)
+    git_commit(cwd=clone)
+    clone_head = git.head_rev(clone)
+    return (src, src_head, clone, clone_head)
+
+
 def test_run_ns_pre_push_updating_branch(push_example):
     src, src_head, clone, clone_head = push_example
 
@@ -345,6 +361,31 @@ def test_run_ns_pre_push_deleting_branch(push_example):
         ns = hook_impl._run_ns('pre-push', False, args, stdin)
 
     assert ns is None
+
+
+def test_run_ns_pre_push_deleting_branch_sha256(push_example_sha256):
+    src, src_head, clone, _ = push_example_sha256
+
+    with contextlib.chdir(clone):
+        args = ('origin', src)
+        zero_oid = '0' * len(src_head)
+        stdin = f'(delete) {zero_oid} refs/heads/b {src_head}'.encode()
+        ns = hook_impl._run_ns('pre-push', False, args, stdin)
+
+    assert ns is None
+
+
+def test_run_ns_pre_push_new_branch_sha256(push_example_sha256):
+    src, src_head, clone, clone_head = push_example_sha256
+
+    with contextlib.chdir(clone):
+        args = ('origin', src)
+        zero_oid = '0' * len(clone_head)
+        stdin = f'HEAD {clone_head} refs/heads/b {zero_oid}\n'.encode()
+        ns = hook_impl._run_ns('pre-push', False, args, stdin)
+
+    assert ns is not None
+    assert ns.to_ref == clone_head
 
 
 def test_hook_impl_main_noop_pre_push(cap_out, store, push_example):

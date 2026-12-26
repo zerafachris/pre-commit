@@ -125,12 +125,19 @@ def _pre_push_ns(
     remote_name = args[0]
     remote_url = args[1]
 
+    # The all-zeros OID length depends on the hash algorithm (sha1=40,
+    # sha256=64), so derive it from the refs being pushed instead of
+    # hardcoding 40; this keeps `git push --delete` working on sha256 repos.
+    zero_oid = None
+
     for line in stdin.decode().splitlines():
         parts = line.rsplit(maxsplit=3)
         local_branch, local_sha, remote_branch, remote_sha = parts
-        if local_sha == Z40:
+        if zero_oid is None:
+            zero_oid = '0' * len(local_sha)
+        if local_sha == zero_oid:
             continue
-        elif remote_sha != Z40 and _rev_exists(remote_sha):
+        elif remote_sha != zero_oid and _rev_exists(remote_sha):
             return _ns(
                 'pre-push', color,
                 from_ref=remote_sha, to_ref=local_sha,
