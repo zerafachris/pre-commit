@@ -117,6 +117,15 @@ def _rev_exists(rev: str) -> bool:
     return not subprocess.call(('git', 'cat-file', '-e', f'{rev}^{{commit}}'))
 
 
+def _null_hexsha() -> str:
+    # The all-zeros object id for this repo's hash algorithm: 40 hex chars for
+    # sha1, 64 for sha256.  Derived from the empty-tree id so it stays correct
+    # regardless of `core.objectFormat`.
+    return '0' * len(
+        subprocess.check_output(('git', 'mktree'), input=b'').decode().strip()
+    )
+
+
 def _pre_push_ns(
         color: bool,
         args: Sequence[str],
@@ -124,13 +133,14 @@ def _pre_push_ns(
 ) -> argparse.Namespace | None:
     remote_name = args[0]
     remote_url = args[1]
+    null_sha = _null_hexsha()
 
     for line in stdin.decode().splitlines():
         parts = line.rsplit(maxsplit=3)
         local_branch, local_sha, remote_branch, remote_sha = parts
-        if local_sha == Z40:
+        if local_sha == null_sha:
             continue
-        elif remote_sha != Z40 and _rev_exists(remote_sha):
+        elif remote_sha != null_sha and _rev_exists(remote_sha):
             return _ns(
                 'pre-push', color,
                 from_ref=remote_sha, to_ref=local_sha,
